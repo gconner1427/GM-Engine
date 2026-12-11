@@ -1,0 +1,88 @@
+#!/usr/bin/python3
+"""GM Engine, as the .deb installs it.
+
+    gm-engine                 the play window
+    gm-engine <command> ...   any gm command (gm-engine status, gm-engine new-narrative "Name", ...)
+
+The package puts the engine in /usr/share/gm-engine, which nobody but root can write to. But the engine is
+written to as it's used: the writing rules the player teaches the GM go into its Writing/ folder, for every
+narrative. So each user plays from their own copy, in ~/.local/share/gm-engine, and narratives point at that.
+
+The copy is brought up to date whenever the package is newer than it. A file is replaced only if it is still
+exactly as the package last laid it down; one the user (or their GM) has changed is kept as it is, and the
+package's new version of it is put beside it with ".new" on the end.
+"""
+
+import hashlib
+import json
+import os
+import shutil
+import sys
+from pathlib import Path
+
+PACKAGED = Path("/usr/share/gm-engine")
+HOME = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "gm-engine"
+LEDGER = HOME / ".packaged.json"   # the build last laid down, and each file's hash as it was laid down
+
+
+def digest(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def read_ledger():
+    try:
+        return json.loads(LEDGER.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def sync():
+    build = (PACKAGED / ".build").read_text(encoding="utf-8").strip()
+    ledger = read_ledger()
+    if ledger.get("build") == build and (HOME / "engine" / "gm.py").exists():
+        return
+    laid = ledger.get("files", {})
+    now, kept = {}, []
+    for src in sorted(p for p in PACKAGED.rglob("*") if p.is_file() and p.name != ".build"):
+        rel = src.relative_to(PACKAGED).as_posix()
+        dst = HOME / rel
+        new = digest(src)
+        now[rel] = new
+        if dst.exists():
+            have = digest(dst)
+            if have == new:
+                continue
+            if rel in laid and have != laid[rel]:   # changed here since the package laid it down: theirs stays
+                shutil.copyfile(src, dst.with_name(dst.name + ".new"))
+                kept.append(rel)
+                now[rel] = laid[rel]
+                continue
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src, dst)
+    for rel, was in laid.items():   # a file the package no longer has goes too, unless it was changed here
+        dst = HOME / rel
+        if rel not in now and dst.is_file() and digest(dst) == was:
+            dst.unlink()
+    HOME.mkdir(parents=True, exist_ok=True)
+    LEDGER.write_text(json.dumps({"build": build, "files": now}, indent=1), encoding="utf-8")
+    if kept:
+        print("GM Engine: kept your changes to " + ", ".join(kept) + " (the packaged versions are beside them, as .new).",
+              file=sys.stderr)
+
+
+def main():
+    try:
+        sync()
+    except OSError as e:
+        sys.exit(f"GM Engine couldn't set up its folder in {HOME}: {e}")
+    args = sys.argv[1:] or ["play"]
+    script = HOME / "engine" / "gm.py"
+    os.execv(sys.executable, [sys.executable, str(script), *args])
+
+
+if __name__ == "__main__":
+    main()

@@ -4,8 +4,8 @@
       "{{ENGINE}}"
     ],
     "allow": [
-      "PowerShell(python \"{{ENGINE}}/engine/gm.py\" *)",
-      "Bash(python \"{{ENGINE}}/engine/gm.py\" *)"
+      "PowerShell({{PYTHON}} \"{{ENGINE}}/engine/gm.py\" *)",
+      "Bash({{PYTHON}} \"{{ENGINE}}/engine/gm.py\" *)"
     ]
   }
 }

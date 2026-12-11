@@ -2486,7 +2486,7 @@ function stopMenuMusic() {
   setTimeout(restAudio, 700);
 }
 const restAudio = () => { if (!musicWanted && !worldWanted && !worldSource && !intro.sound) audio.suspend(); };   // nothing is playing or on its way out
-for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if ((musicWanted || worldWanted || intro.sound) && audio.state === "suspended") audio.resume(); });
+for (const ev of ["pointerdown", "keydown"]) addEventListener(ev, () => { if ((musicWanted || worldWanted || intro.sound) && audio.state !== "running") audio.resume(); });   // "interrupted" too: WebKitGTK's hold
 
 // The music while the GM builds a world: a track and a gain of its own, so it can come in while the menu's goes out.
 // It loops for as long as the build takes, and when the GM is done it fades away and only then stops.
@@ -3790,7 +3790,11 @@ function quieter(level) {   // a way into sfxGain at a level of its own, made on
   return sfxLevels[level];
 }
 function sfx(name, step, level) {   // level: how loud beside the menu's, where it isn't 1. Play has no music over it, so its cues are quieter.
-  if (audio.state !== "running") return;   // not before the first click or key has let any sound through
+  if (audio.state !== "running") {   // put to rest when the music stopped (or not yet let through by a click or key)
+    const asked = performance.now();   // a cue that can't sound at once is dropped, never played late
+    audio.resume().then(() => { if (performance.now() - asked < 250) sfx(name, step, level); }).catch(() => {});
+    return;
+  }
   sfxGain.gain.value = musicVolume();
   const out = level === undefined || level === 1 ? sfxGain : quieter(level);
   if (!SFX_FILES[name]) {

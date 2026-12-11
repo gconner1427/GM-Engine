@@ -3,7 +3,7 @@
     gm new-narrative "The Shattered Coast" --at "D:/Narratives" --person second
     gm add cast "Mara Hale"          also: place, group
 
-Placeholders in templates: {{NARRATIVE}} {{ENGINE}} {{DATE}} {{POV}} {{NAME}}.
+Placeholders in templates: {{NARRATIVE}} {{ENGINE}} {{PYTHON}} {{DATE}} {{POV}} {{NAME}}.
 """
 
 import datetime
@@ -13,7 +13,7 @@ import shutil
 import sys
 from pathlib import Path
 
-from narrative import CONFIG, ENGINE
+from narrative import CONFIG, ENGINE, PYTHON
 
 TEMPLATES = ENGINE / "Templates"
 DEFAULT_PARENT = Path.home() / "GM Narratives"
@@ -53,7 +53,7 @@ def create_narrative(name, parent=None, person="third"):
     shutil.copytree(TEMPLATES / "Narrative", target, dirs_exist_ok=True)
     for empty in ("Sessions", "GM Only/Logs"):
         (target / empty).mkdir(parents=True, exist_ok=True)
-    fill(target, {"NARRATIVE": name, "ENGINE": ENGINE.as_posix(), "DATE": today(), "POV": POV[person]})
+    fill(target, {"NARRATIVE": name, "ENGINE": ENGINE.as_posix(), "PYTHON": PYTHON, "DATE": today(), "POV": POV[person]})
     config = {"name": name, "engine": ENGINE.as_posix(), "created": today(), "set_up": False,
               "chat_echo": True, "sessions": 0, "open_session": None, "beats": 0, "log_mark": 0}
     (target / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")

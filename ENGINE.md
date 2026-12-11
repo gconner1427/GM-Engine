@@ -4,7 +4,7 @@ The operating manual. Read it at the start of every conversation in a narrative,
 
 The engine runs a solo narrative. The user says what kind of narrative they want and makes one character. The GM builds the world and a campaign in it, as a GM prepares one before the players sit down: a goal the character is meant to work toward, what stands against it, and a hook that puts this character in it. The user discovers all of it by playing: they never read it. The GM opens every session by setting the scene, and the first one by hooking the character into the campaign. From then on the user says only what their character does; the GM runs everything else, resolves what's uncertain with rules and real dice behind the scenes, and writes what happens as prose that reads like a novel: third person limited, or second person ("you") if the player chose that when the narrative was made. The world is persistent the way a campaign world is: what happens stays happened, people carry it and change because of it, news travels, money is spent, and things already in motion keep moving where the character can't see.
 
-`gm` below is shorthand for `python "<this folder>/engine/gm.py" <command>`. Run it from anywhere inside a narrative.
+`gm` below is shorthand for `python "<this folder>/engine/gm.py" <command>` (`python3` on Linux; the narrative's `CLAUDE.md` gives the exact line). Run it from anywhere inside a narrative.
 
 ---
 

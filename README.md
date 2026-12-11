@@ -28,9 +28,9 @@ Inside a narrative:
 
 ### The play window
 
-Double-click `Play.cmd`. It opens a desktop window that lists your narratives, creates new ones, and is where you set them up and play them. Once you've opened one, Continue at the top of the main menu goes straight back into the narrative you opened last.
+Double-click `Play.cmd` (on Linux, run `Play.sh`, or install the package: see "On Linux" below). It opens a desktop window that lists your narratives, creates new ones, and is where you set them up and play them. Once you've opened one, Continue at the top of the main menu goes straight back into the narrative you opened last.
 
-For a launcher with the dice icon, run `gm shortcut` once: it makes `Play` (a shortcut) beside `Play.cmd`. `gm shortcut --desktop` puts one named `GM Engine` on the desktop instead. A shortcut remembers where the engine folder is, so make it again if the folder moves.
+For a launcher with the dice icon, run `gm shortcut` once: it makes `Play` (a shortcut) beside `Play.cmd`. `gm shortcut --desktop` puts one named `GM Engine` on the desktop instead. A shortcut remembers where the engine folder is, so make it again if the folder moves. On Linux, `gm shortcut` adds GM Engine to the desktop's menu instead, and `--desktop` puts a launcher on the desktop.
 
 - **The narrative** fills the main column and grows as you play. Earlier sessions are in the picker at the top.
 - **Begin** starts a session, and the GM goes first: it sets the scene and puts something in front of your character, and you play from there. The first session's opening is the hook, the event that pulls your character into the campaign.
@@ -159,6 +159,8 @@ Without the window: double-click `New Narrative.cmd`, open the new folder in VS 
 | `Art/`, `Audio/` | The play window's own pictures and music: the title, the studio's logo, the icon, the menu's tracks. `Audio/BGM/LICENSES.txt` says where each track came from and on what terms. A painting saved as `Art/Menu/Menu Backdrop.png` (or `.webp`, `.jpg`) becomes the room behind the main menu; without one the window draws its own. The five pictures in `Art/Play/` are the game screen's painted frame (its own `README.md` lists them); without any one of them the screen draws that part itself. |
 | `tests/` | Checks for the scripts, run with `python -m unittest discover tests`. Nothing in play needs them |
 | `Play.cmd`, `gm.cmd`, `New Narrative.cmd` | Windows launchers |
+| `Play.sh` | The Linux launcher, for playing from this folder |
+| `packaging/linux/` | The Linux package: `build_deb.py` builds it, `gm-engine` is the command it installs, `gm-engine.desktop` its menu entry |
 
 ## Requirements
 
@@ -169,4 +171,12 @@ Without the window: double-click `New Narrative.cmd`, open the new folder in VS 
 
 The play window keeps its list of narratives in `.gm-engine/narratives.json` in your home folder. An optional `.gm-engine/config.json` can set `"claude"` (the path to Claude Code, if it isn't found) and `"model"` (a model for the GM, used while the GM Model setting is at Default).
 
-The launchers are Windows `.cmd` files. On other systems, call `python engine/gm.py` directly.
+The `.cmd` launchers are for Windows. On other systems, call `python3 engine/gm.py` directly, or use `Play.sh`.
+
+### On Linux
+
+The engine runs on Linux as it does on Windows. Claude Code and Codex are found on the PATH, in `~/.local/bin` (where their installers put them), or inside the VS Code extensions. The desktop window needs pywebview with GTK (on Debian or Ubuntu: `sudo apt install python3-webview python3-tk`; `python3-tk` is the folder chooser). The GM runs the scripts as `python3`, which a narrative made on Linux writes into its `CLAUDE.md`.
+
+To package it: `python3 packaging/linux/build_deb.py` builds `dist/gm-engine_<version>_all.deb` from this folder as it stands, uncommitted changes included. Install it with `sudo apt install ./dist/gm-engine_*.deb`, which brings in what it needs. Then GM Engine is in the desktop's menu, and `gm-engine` opens the window from a terminal (`gm-engine status`, or any other `gm` command, runs that instead). Claude Code isn't in the package: install it and sign in as usual.
+
+The package puts the engine in `/usr/share/gm-engine`, which only root can write to, but the GM writes to the engine as it's used (the writing rules you teach it). So each user plays from their own copy, in `~/.local/share/gm-engine`, which `gm-engine` makes the first time and brings up to date after each upgrade of the package. A file in that copy that has changed since it was laid down is never overwritten: the package's newer version goes beside it, ending in `.new`. Removing the package leaves that copy and your narratives where they are.

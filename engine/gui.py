@@ -20,6 +20,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -35,10 +36,12 @@ import carry
 import saves
 import scaffold
 import session
-from narrative import CONFIG, ENGINE, Narrative, field
+from narrative import CONFIG, ENGINE, PYTHON, Narrative, field, on_path
 
 PAGE = Path(__file__).resolve().parent / "gui" / "app.html"
 ICON = PAGE.with_name("dice.ico")   # the d20: the window, the taskbar, the browser tab, the shortcut
+ICON_PNG = PAGE.with_name("dice.png")   # the same die for Linux, whose windows and menus don't take an .ico
+APP_ID = "gm-engine"   # on Linux, what ties the window to its menu entry (gm-engine.desktop) and its icon
 THREE = PAGE.with_name("three.min.js")   # three.js r160, kept here so the main menu's die needs no network
 FONTS = PAGE.with_name("fonts")   # Cinzel and Cormorant Garamond, the main menu's type, kept here for the same reason
 STORE = Path.home() / ".gm-engine"
@@ -73,7 +76,8 @@ UNTITLED = "Untitled Narrative"
 IDLE_QUIT = 20 # seconds without a ping before a browser-tab window counts as closed
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
-GM_RULE = f'python "{ENGINE.as_posix()}/engine/gm.py" *'
+GM_RULES = [f'{tool}({py} "{ENGINE.as_posix()}/engine/gm.py" *)'   # either name, so a narrative made on the other system still runs
+            for tool in ("PowerShell", "Bash") for py in dict.fromkeys((PYTHON, "python", "python3"))]
 WINDOW_NOTE = """This conversation is driven by the GM Engine play window, not typed into a terminal or VS Code.
 - The user sees only your final message of each turn, in a side panel. They read the narrative in the session log, which the window shows live. Chat echo is therefore off whatever `gm status` says: after committing a beat, your whole reply is exactly {added}.
 - A conversation's first message opens with your startup reading, which the window loaded for you: every file the narrative's CLAUDE.md and Procedures/Play.md, "Starting a conversation" (steps 1 to 3) tell you to read, as each stands now, then what `gm status` prints, then the end of the latest session log and of its GM log. Don't read any of them again: go on from step 4. (In a narrative that isn't set up yet, the reading is ENGINE.md, GM Rules, Procedures/New Narrative.md, and Core Rules instead.) Where a log is marked "the end of it only" and you need more of it, read the file. What the player sent is everything after the line `===== THE PLAYER'S MESSAGE =====`, and only that is their message.
@@ -136,7 +140,7 @@ def find_claude():
     chosen = read_json(SETTINGS, {}).get("claude")
     if chosen and Path(chosen).exists():
         return chosen
-    found = shutil.which("claude")
+    found = on_path("claude")
     if found:
         return found
     version = lambda p: [int(n) for n in re.findall(r"\d+", p.parts[-4])]  # the extension's folder name
@@ -170,7 +174,7 @@ def opening(root, text):
 
 def claude_command(conversation):
     cmd = [find_claude(), "-p", "--output-format", "stream-json", "--verbose", "--permission-mode", "acceptEdits",
-           "--add-dir", str(ENGINE), "--allowedTools", f"PowerShell({GM_RULE})", f"Bash({GM_RULE})",
+           "--add-dir", str(ENGINE), "--allowedTools", *GM_RULES,
            "--append-system-prompt", WINDOW_NOTE]
     chosen = read_json(PREFS, {}).get("model")   # the GM Model setting; left at Default, config.json's, if it names one
     model = chosen if chosen in MODELS else read_json(SETTINGS, {}).get("model")
@@ -281,7 +285,8 @@ class Game:
         """Run one turn. Returns (the GM's final message, or an error to show)."""
         self.process = subprocess.Popen(claude_command(conversation), cwd=self.root, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8",
-                                        errors="replace", creationflags=NO_WINDOW)
+                                        errors="replace", creationflags=NO_WINDOW,
+                                        start_new_session=os.name != "nt")   # its own process group, so Stop reaches claude's children
         errors = []
         drain = threading.Thread(target=lambda: errors.extend(self.process.stderr), daemon=True)
         drain.start()
@@ -319,7 +324,10 @@ class Game:
         if os.name == "nt":  # claude starts children of its own
             subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], capture_output=True, creationflags=NO_WINDOW)
         else:
-            process.terminate()
+            try:
+                os.killpg(process.pid, signal.SIGTERM)
+            except OSError:
+                process.terminate()
 
     # ---- what the window shows ---------------------------------------------
 
@@ -734,6 +742,10 @@ class Handler(BaseHTTPRequestHandler):
         if route == "/api/open-folder":
             if hasattr(os, "startfile"):
                 os.startfile(str(game(path).root))
+            else:
+                opener = "open" if sys.platform == "darwin" else "xdg-open"
+                subprocess.Popen([opener, str(game(path).root)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
             return {"ok": True}
         raise ValueError("Not found")
 
@@ -741,7 +753,7 @@ class Handler(BaseHTTPRequestHandler):
 def shortcut(desktop=False):
     """A shortcut to the play window with the die on it; a .cmd file can't carry an icon of its own."""
     if os.name != "nt":
-        sys.exit("Shortcuts are a Windows thing. Here, run: gm play")
+        return linux_shortcut(desktop)
     pythonw = shutil.which("pythonw")
     env = dict(os.environ, GM_ICON=str(ICON), GM_HOME=str(ENGINE), GM_DESKTOP="1" if desktop else "",
                GM_TARGET=pythonw or str(ENGINE / "Play.cmd"),
@@ -758,6 +770,29 @@ def shortcut(desktop=False):
     if done.returncode:
         sys.exit(f"Couldn't make the shortcut: {done.stderr.strip()}")
     print(f"Made {done.stdout.strip()}. Double-click it to play; it can be moved or pinned anywhere.")
+
+
+def linux_shortcut(desktop=False):
+    """On Linux, a menu entry for this copy of the engine (or, with --desktop, a launcher on the desktop)."""
+    if desktop:
+        try:
+            named = subprocess.run(["xdg-user-dir", "DESKTOP"], capture_output=True, text=True).stdout.strip()
+        except OSError:
+            named = ""
+        folder = Path(named or Path.home() / "Desktop")
+    else:
+        folder = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "applications"
+    folder.mkdir(parents=True, exist_ok=True)
+    quote = lambda s: '"' + str(s).replace("\\", "\\\\").replace('"', '\\"').replace("`", "\\`").replace("$", "\\$").replace("%", "%%") + '"'
+    entry = folder / f"{APP_ID}{'-checkout' if (ENGINE / '.git').exists() and not desktop else ''}.desktop"
+    entry.write_text("[Desktop Entry]\nType=Application\nName=GM Engine\nComment=A game master for solo narratives\n"
+                     f"Exec={quote(sys.executable)} {quote(ENGINE / 'engine' / 'gm.py')} play\n"
+                     f"Icon={ICON_PNG}\nTerminal=false\nCategories=Game;RolePlaying;\nStartupWMClass={APP_ID}\n",
+                     encoding="utf-8")
+    entry.chmod(0o755)
+    if desktop:   # GNOME runs a desktop launcher only once it's marked trusted
+        subprocess.run(["gio", "set", str(entry), "metadata::trusted", "true"], capture_output=True)
+    print(f"Made {entry}. It opens the play window from {ENGINE}; make it again if this folder moves.")
 
 
 def close_window(server):
@@ -806,13 +841,25 @@ def run(start=None, browser=False):
             try:
                 import webview
             except ImportError:
-                print("The desktop window needs pywebview (pip install pywebview). Opening in the browser instead.")
+                print("The desktop window needs pywebview (pip install pywebview; on Debian or Ubuntu, "
+                      "sudo apt install python3-webview). Opening in the browser instead.")
         if webview:
             # Lets the menu's music start without waiting for a click (the window is WebView2 on Windows).
             os.environ.setdefault("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "--autoplay-policy=no-user-gesture-required")
             if os.name == "nt":  # its own taskbar button with the die on it, not one grouped under Python's
                 import ctypes
                 ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("GMEngine.Play")
+            elif sys.platform.startswith("linux"):   # the same on Linux: the window's class and app id name the menu entry
+                try:
+                    from gi.repository import GLib
+                    GLib.set_prgname(APP_ID)
+                    GLib.set_application_name("GM Engine")
+                    import gi
+                    gi.require_version("Gtk", "3.0")
+                    from gi.repository import Gtk
+                    Gtk.Window.set_default_icon_from_file(str(ICON_PNG))   # the die, where pywebview is too old to set it
+                except Exception:
+                    pass
             server.fullscreen = bool(read_json(PREFS, {}).get("fullscreen"))
             window = webview.create_window("GM Engine", url, width=1360, height=900, min_size=(900, 600), maximized=True,
                                            fullscreen=server.fullscreen, text_select=True)   # off by default in pywebview; flagging a passage needs it
@@ -823,7 +870,18 @@ def run(start=None, browser=False):
                 threading.Thread(target=window.evaluate_js, args=("askExit()",), daemon=True).start()   # not from this thread, which the window is waiting on
                 return False
             window.events.closing += closing
-            webview.start(icon=str(ICON))
+            if os.name != "nt":
+                # WebKitGTK holds a page's sound ("interrupted") until a click or key, whatever its settings say, which
+                # would silence the splash, the intro, and the menu's music. A script run from here counts as one.
+                def loaded():
+                    threading.Thread(target=window.evaluate_js, daemon=True,
+                                     args=('typeof audio === "object" && audio.resume(), 0',)).start()
+                window.events.loaded += loaded
+            import inspect
+            options = {}
+            if "icon" in inspect.signature(webview.start).parameters:   # pywebview 5.1 on; Debian and Ubuntu ship 5.0
+                options["icon"] = str(ICON if os.name == "nt" else ICON_PNG)
+            webview.start(**options)
         else:
             print(f"GM Engine: {url}\nRunning on this computer only. Close the tab, or press Ctrl+C here, to stop.")
             webbrowser.open(url)

@@ -5,12 +5,32 @@ it (or pass --narrative). Everything other modules need to know about the layout
 """
 
 import json
+import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parents[1]
 CONFIG = "narrative.json"
+# What runs the scripts, as a narrative's CLAUDE.md and permissions write it: Linux has python3, and often no python.
+PYTHON = "python" if os.name == "nt" else "python3"
+
+
+def on_path(name):
+    """A program on the PATH, or, off Windows, in the places its installers put it: started from the desktop's
+    menu, the window gets a shorter PATH than a terminal's, which often leaves out ~/.local/bin."""
+    found = shutil.which(name)
+    if found or os.name == "nt":
+        return found
+    home = Path.home()
+    places = [home / ".local" / "bin", home / ".claude" / "local", home / ".npm-global" / "bin", home / "bin",
+              Path("/usr/local/bin"), Path("/snap/bin"), *sorted(home.glob(".nvm/versions/node/*/bin"), reverse=True)]
+    for place in places:
+        program = place / name
+        if program.is_file() and os.access(program, os.X_OK):
+            return str(program)
+    return None
 
 
 def utf8_stdout():

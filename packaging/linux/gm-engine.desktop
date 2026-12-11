@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=GM Engine
+GenericName=Solo narrative game
+Comment=A game master for solo narratives, run by Claude Code
+Exec=gm-engine
+Icon=gm-engine
+Terminal=false
+Categories=Game;RolePlaying;
+Keywords=rpg;narrative;story;dice;
+StartupWMClass=gm-engine

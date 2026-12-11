@@ -4,7 +4,7 @@ The game underneath the prose. It's the same in every world: fantasy, science fi
 
 The rules exist to keep the world honest. They decide what happens when it's truly uncertain, so the outcome comes from the character's ability, the difficulty, and chance, never from what would make the better scene. None of it reaches the page: the user sees numbers only on the Character Sheet.
 
-`gm` below is `python "<engine>/engine/gm.py"`. Every roll is made with it. Never invent a result.
+`gm` below is `python "<engine>/engine/gm.py"` (`python3` on Linux). Every roll is made with it. Never invent a result.
 
 ---
 

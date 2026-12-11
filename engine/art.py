@@ -27,7 +27,7 @@ import time
 import zlib
 from pathlib import Path
 
-from narrative import field
+from narrative import field, on_path
 
 KINDS = {"portrait": "Portraits", "place": "Places", "scene": "Scenes", "item": "Items"}
 FRAMING = {
@@ -154,7 +154,7 @@ def find_codex():
         chosen = None
     if chosen and Path(chosen).exists():
         return chosen
-    found = shutil.which("codex")
+    found = on_path("codex")
     if found:
         return found
     version = lambda p: [int(n) for n in re.findall(r"\d+", p.parts[-4])]  # the extension's folder name
